@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>会計三表シミュレータ（BS/PL/CF 教材）</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#ffffff; --line:#d7dbe0; --ink:#222; --muted:#6b7280;
+    --accent:#2e6fdb; --pink:#ffe0ea; --pinkline:#e05a86;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-size:13px;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;}
+  h3.t{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:600;}
+  select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px;}
+  .lbl{font-size:11px;color:var(--muted);display:block;margin-bottom:3px;}
+  button.act{padding:6px 10px;border:1px solid var(--accent);background:var(--accent);color:#fff;
+    border-radius:6px;cursor:pointer;font-size:12px;white-space:nowrap;}
+  button.act:hover{filter:brightness(1.08);}
+
+  /* staging (hidden) */
+  #blocks{display:none;}
+
+  /* ---------- desktop layout ---------- */
+  #desktop{display:flex;flex-direction:column;height:100vh;padding:8px;gap:8px;}
+  #d-top{display:flex;gap:8px;align-items:stretch;}
+  #d-control{flex:1;display:flex;gap:10px;align-items:stretch;min-width:0;}
+  #d-save{flex:none;}
+  #d-main{flex:1;display:flex;gap:8px;min-height:0;}
+  #d-numbers{width:240px;flex:none;display:none;min-height:0;}
+  #d-numbers.open{display:block;}
+  #d-numbers>.panel{height:100%;}
+  #d-graphs{flex:1;display:flex;gap:8px;min-height:0;}
+  #d-graphs .graphblock{flex:1;min-width:0;}
+  #d-log{width:250px;flex:none;min-height:0;}
+
+  /* ---------- blocks ---------- */
+  #blkTemplate{min-width:210px;}
+  #blkActivity{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .actpick{display:flex;gap:6px;align-items:center;margin-bottom:6px;}
+  .actpick select{flex:1;min-width:0;}
+  #actlist{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:150px;}
+  .actitem{border:1px solid var(--line);border-radius:6px;padding:6px;font-size:12px;}
+  .actitem.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;}
+  .actitem .r1{display:flex;align-items:center;gap:6px;}
+  .actitem .nm{flex:1;font-weight:600;}
+  .actitem .rm{cursor:pointer;color:#c0392b;font-weight:700;padding:0 4px;}
+  .actitem .sl{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--muted);}
+  .actitem .sl span:first-child{width:52px;}
+  .actitem .sl input[type=range]{flex:1;}
+  .actitem .sl b{width:34px;text-align:right;color:var(--ink);}
+
+  #toolbar{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;}
+  .iconbtn{width:36px;height:36px;border:1px solid var(--line);background:#fff;border-radius:8px;
+    cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;position:relative;}
+  .iconbtn:hover{background:#eef3ff;border-color:var(--accent);}
+  .iconbtn[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:40px;left:50%;transform:translateX(-50%);
+    white-space:nowrap;background:#111;color:#fff;padding:4px 8px;border-radius:5px;font-size:11px;z-index:30;}
+
+  #cellgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:4px 8px;}
+  .cell{display:flex;align-items:center;gap:4px;font-size:12px;border-radius:5px;padding:1px 3px;min-width:0;}
+  .cell .cname{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .cell .sw{width:10px;height:10px;border-radius:2px;flex:none;}
+  .cell input{width:48px;text-align:right;border:1px solid var(--line);border-radius:4px;padding:1px 3px;font-size:12px;}
+  .cell.sub{font-weight:700;background:#f0f2f5;}
+  .cell.sub input{background:#f0f2f5;border-color:transparent;}
+  .cell input.neg{color:#c0392b;font-weight:700;}
+
+  .graphblock{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;min-height:220px;}
+  .graphblock.broke{border-color:var(--pinkline);}
+  .ghead{display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;background:#fafbfc;}
+  .graphblock.broke .ghead{background:var(--pink);color:#a02057;}
+  .gcanvaswrap{flex:1;min-height:0;position:relative;}
+  .gcanvaswrap canvas{display:block;width:100%;height:100%;}
+
+  #stdtoggle{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:400;cursor:pointer;user-select:none;color:var(--muted);}
+  #stdtoggle .knob{width:32px;height:15px;border-radius:9px;background:#c9ccd1;position:relative;transition:.15s;}
+  #stdtoggle .knob::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:.15s;}
+  #stdtoggle.ifrs .knob{background:var(--accent);}
+  #stdtoggle.ifrs .knob::after{left:19px;}
+
+  #logPanel{display:flex;flex-direction:column;min-height:0;height:100%;}
+  #log{flex:1;overflow:auto;font-size:11.5px;line-height:1.5;}
+  #log .lg{padding:5px 6px;border-left:3px solid var(--accent);background:#f7f9ff;margin-bottom:5px;border-radius:0 5px 5px 0;}
+  #log .lg b{color:var(--accent);}
+  #log .lg.warn{border-left-color:var(--pinkline);background:var(--pink);}
+  .hint{font-size:11px;color:var(--muted);margin-top:4px;}
+
+  /* ---------- mobile layout ---------- */
+  #mobile{display:none;flex-direction:column;height:100vh;}
+  #mtabbar{display:flex;background:#fff;border-bottom:1px solid var(--line);}
+  #mtabbar button{flex:1;border:none;background:none;padding:10px 2px;font-size:12px;color:var(--muted);
+    border-bottom:3px solid transparent;cursor:pointer;}
+  #mtabbar button.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:700;}
+  #mpanels{flex:1;min-height:0;position:relative;}
+  .mpanel{display:none;height:100%;overflow:auto;padding:8px;flex-direction:column;gap:8px;}
+  .mpanel.active{display:flex;}
+  .mpanel .graphblock{flex:1;min-height:60vh;}
+
+  body.mobile #desktop{display:none;}
+  body.mobile #mobile{display:flex;}
+</style>
+</head>
+<body>
+
+<!-- ===== staging: all content blocks live here, moved into layout by JS ===== -->
+<div id="blocks">
+
+  <div id="blkTemplate" class="panel">
+    <span class="lbl">題材（企業類型）</span>
+    <select id="templateSel"></select>
+    <button class="act" id="numToggle" style="margin-top:6px;background:#fff;color:var(--accent);">▤ 数値パネルを開く</button>
+  </div>
+
+  <div id="blkActivity" class="panel">
+    <h3 class="t">企業活動（追加してチェックでON/OFF・各行のスライダーで調整）</h3>
+    <div class="actpick">
+      <select id="activitySel"></select>
+      <button class="act" id="addBtn">＋ 追加</button>
+    </div>
+    <div id="actlist"></div>
+  </div>
+
+  <div id="blkNumbers" class="panel" style="display:flex;flex-direction:column;min-height:0;">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <h3 class="t" style="margin:0;flex:1;">数値（相対値・総資産=100基準）</h3>
+      <span id="numClose" title="閉じる" style="cursor:pointer;color:#c0392b;font-weight:700;padding:0 6px;font-size:16px;">×</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin:4px 0;">※現在値セルは直接編集できます</div>
+    <div id="cellgrid" style="overflow:auto;"></div>
+  </div>
+
+  <div id="blkSave" class="panel">
+    <span class="lbl">保存 / 読込</span>
+    <div id="toolbar">
+      <button class="iconbtn" id="btnPng"  data-tip="グラフを画像で保存(PNG)">🖼️</button>
+      <button class="iconbtn" id="btnCsv"  data-tip="計算状態をCSVに出力">📄</button>
+      <button class="iconbtn" id="btnJson" data-tip="入力状態をJSONに保存">💾</button>
+      <button class="iconbtn" id="btnLoad" data-tip="JSONを読み込み">📂</button>
+      <input type="file" id="fileInput" accept="application/json" style="display:none">
+    </div>
+  </div>
+
+  <div id="blkGraphCurrent" class="graphblock">
+    <div class="ghead"><span class="gtitle">現在値（初期状態）</span>
+      <div id="stdtoggle"><span>基準</span><span class="knob"></span><span id="stdlabel">日本基準</span></div>
+    </div>
+    <div class="gcanvaswrap"><canvas id="cvCurrent"></canvas></div>
+  </div>
+  <div id="blkGraphShort" class="graphblock">
+    <div class="ghead"><span class="gtitle">短期予測（四半期後・投資先行の過渡）</span></div>
+    <div class="gcanvaswrap"><canvas id="cvShort"></canvas></div>
+  </div>
+  <div id="blkGraphLong" class="graphblock">
+    <div class="ghead"><span class="gtitle">長期予測（1年後・回収後の定常）</span></div>
+    <div class="gcanvaswrap"><canvas id="cvLong"></canvas></div>
+  </div>
+
+  <div id="blkLog" class="panel" style="display:flex;flex-direction:column;min-height:0;">
+    <h3 class="t">反映ログ（ONの活動の影響）</h3>
+    <div id="logPanel"><div id="log"></div></div>
+  </div>
+</div>
+
+<!-- ===== desktop skeleton ===== -->
+<div id="desktop">
+  <div id="d-top">
+    <div id="d-control" class="panel" style="background:transparent;border:none;padding:0;"></div>
+    <div id="d-save"></div>
+  </div>
+  <div id="d-main">
+    <div id="d-numbers"></div>
+    <div id="d-graphs"></div>
+    <div id="d-log"></div>
+  </div>
+</div>
+
+<!-- ===== mobile skeleton ===== -->
+<div id="mobile">
+  <div id="mtabbar">
+    <button data-tab="genzai" class="active">題材</button>
+    <button data-tab="katsudo">活動</button>
+    <button data-tab="short">短期</button>
+    <button data-tab="long">長期</button>
+    <button data-tab="save">保存</button>
+  </div>
+  <div id="mpanels">
+    <div class="mpanel active" id="m-genzai"></div>
+    <div class="mpanel" id="m-katsudo"></div>
+    <div class="mpanel" id="m-short"></div>
+    <div class="mpanel" id="m-long"></div>
+    <div class="mpanel" id="m-save"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   会計三表シミュレータ MVP v2
+   - 相対値モデル(総資産=100基準)、三表連動(BSバランス/純利益→利益剰余金/現金増減→現金)
+   - 短期=四半期後(投資先行の過渡)/長期=1年後(定常)。活動に時間差を実装。
+   - CF破綻(現金<0)を桃色ハイライト。デスクトップ=3列/スマホ=タブ。
+   ============================================================ */
+
+const COL = {
+  現金預金:'#FBE8CE', 売掛金:'#8B5A2B', 棚卸資産:'#F2D024', 固定資産:'#E8820C',
+  借入金:'#AFCBE3', 買掛金:'#7B5EA7', 資本金:'#BFE3C0', 利益剰余金:'#3FA34D',
+  期初在庫:'#F2D024', 当期仕入:'#D8B36A', 販管費:'#4A78C2', 当期純利益:'#3FA34D',
+  営業外費用:'#9AA0A6', 営業外収益:'#9AA0A6', 当期純損失:'#c0392b',
+  売上高:'#D6E8C0', 期末在庫:'#F2D024',
+  営業CF:'#7FB3D5', 投資CF:'#E8820C', 財務CF:'#BFE3C0',
+  資産:'#E8820C', 負債:'#AFCBE3', 資本:'#3FA34D',
+  売上原価:'#CDE8CF', 売上総利益:'#3FA34D', 営業利益:'#2E8B57'
+};
+function shade(hex,f){ hex=hex.replace('#','');
+  let r=parseInt(hex.substr(0,2),16),g=parseInt(hex.substr(2,2),16),b=parseInt(hex.substr(4,2),16);
+  const c=v=>Math.max(0,Math.min(255,Math.round(v*f)));
+  return '#'+[c(r),c(g),c(b)].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+function isDark(hex){ hex=hex.replace('#',''); const r=parseInt(hex.substr(0,2),16),g=parseInt(hex.substr(2,2),16),b=parseInt(hex.substr(4,2),16); return (r*299+g*587+b*114)/1000<140; }
+
+/* ---------- 題材テンプレート ---------- */
+function tpl(o){ return Object.assign({
+  売掛金:0,棚卸資産:0,固定資産:0,借入金:0,買掛金:0,資本金:0,利益剰余金:0,現金預金:0,
+  売上高:0,期初在庫:0,当期仕入:0,期末在庫:0,販管費:0,営業外損益:0,
+  cf:{営業CF:0,投資CF:0,財務CF:0}},o); }
+const TEMPLATES={
+  seizo_mature:{name:'製造業（成熟・安定）',a:tpl({現金預金:18,売掛金:18,棚卸資産:14,固定資産:50,借入金:30,買掛金:12,資本金:28,利益剰余金:30,売上高:80,期初在庫:14,当期仕入:44,期末在庫:14,販管費:26,営業外損益:-2,cf:{営業CF:8,投資CF:-4,財務CF:-2}})},
+  retail:{name:'小売業（薄利多売）',a:tpl({現金預金:15,売掛金:6,棚卸資産:29,固定資産:50,借入金:35,買掛金:20,資本金:20,利益剰余金:10,売上高:120,期初在庫:28,当期仕入:92,期末在庫:29,販管費:24,営業外損益:-1,cf:{営業CF:6,投資CF:-3,財務CF:-2}})},
+  saas_growth:{name:'SaaS（高成長・赤字先行）',a:tpl({現金預金:55,売掛金:12,棚卸資産:0,固定資産:33,借入金:5,買掛金:8,資本金:70,利益剰余金:-13,売上高:40,期初在庫:0,当期仕入:0,期末在庫:0,販管費:48,営業外損益:0,cf:{営業CF:-6,投資CF:-8,財務CF:20}})},
+  startup_seed:{name:'スタートアップ（シード期）',a:tpl({現金預金:70,売掛金:3,棚卸資産:2,固定資産:25,借入金:3,買掛金:4,資本金:80,利益剰余金:-7,売上高:8,期初在庫:2,当期仕入:5,期末在庫:2,販管費:14,営業外損益:0,cf:{営業CF:-7,投資CF:-6,財務CF:30}})},
+  services:{name:'サービス業（人件費型）',a:tpl({現金預金:28,売掛金:22,棚卸資産:2,固定資産:48,借入金:20,買掛金:10,資本金:35,利益剰余金:35,売上高:70,期初在庫:2,当期仕入:6,期末在庫:2,販管費:52,営業外損益:-1,cf:{営業CF:9,投資CF:-5,財務CF:-3}})},
+  heavy_asset:{name:'装置産業（重資産・借入大）',a:tpl({現金預金:10,売掛金:12,棚卸資産:13,固定資産:65,借入金:55,買掛金:10,資本金:20,利益剰余金:15,売上高:60,期初在庫:13,当期仕入:34,期末在庫:13,販管費:14,営業外損益:-4,cf:{営業CF:14,投資CF:-10,財務CF:-3}})},
+  trading:{name:'商社（回転型・売掛買掛大）',a:tpl({現金預金:14,売掛金:34,棚卸資産:20,固定資産:32,借入金:40,買掛金:34,資本金:14,利益剰余金:12,売上高:160,期初在庫:20,当期仕入:132,期末在庫:20,販管費:22,営業外損益:-2,cf:{営業CF:5,投資CF:-2,財務CF:-2}})},
+  cash_rich:{name:'内部留保厚めの優良企業',a:tpl({現金預金:45,売掛金:15,棚卸資産:10,固定資産:30,借入金:5,買掛金:8,資本金:20,利益剰余金:67,売上高:90,期初在庫:10,当期仕入:46,期末在庫:10,販管費:22,営業外損益:2,cf:{営業CF:16,投資CF:-6,財務CF:-5}})},
+  declining:{name:'成熟後退期（縮小均衡）',a:tpl({現金預金:22,売掛金:16,棚卸資産:18,固定資産:44,借入金:38,買掛金:14,資本金:25,利益剰余金:23,売上高:64,期初在庫:18,当期仕入:36,期末在庫:18,販管費:24,営業外損益:-3,cf:{営業CF:4,投資CF:-1,財務CF:-4}})},
+  turnaround:{name:'再建途上（債務超過寸前）',a:tpl({現金預金:8,売掛金:14,棚卸資産:20,固定資産:58,借入金:70,買掛金:22,資本金:15,利益剰余金:-7,売上高:70,期初在庫:20,当期仕入:44,期末在庫:20,販管費:24,営業外損益:-6,cf:{営業CF:3,投資CF:-1,財務CF:-3}})},
+  real_data:{name:'― 現実の会計報告を参照（拡張予定）',stub:true,a:tpl({現金預金:20,売掛金:15,棚卸資産:12,固定資産:53,借入金:32,買掛金:12,資本金:26,利益剰余金:30,売上高:85,期初在庫:12,当期仕入:47,期末在庫:12,販管費:26,営業外損益:-2,cf:{営業CF:9,投資CF:-5,財務CF:-3}})}
+};
+Object.assign(TEMPLATES,{
+  venture_growth:{name:'ベンチャー（急成長・調達後）',a:tpl({現金預金:21,売掛金:14,棚卸資産:6,固定資産:30,借入金:8,買掛金:8,資本金:75,利益剰余金:-20,売上高:50,期初在庫:6,当期仕入:22,期末在庫:6,販管費:38,営業外損益:0,cf:{営業CF:-8,投資CF:-10,財務CF:35}})},
+  restaurant:{name:'飲食・店舗業（現金商売）',a:tpl({現金預金:20,売掛金:2,棚卸資産:4,固定資産:40,借入金:30,買掛金:8,資本金:20,利益剰余金:8,売上高:90,期初在庫:4,当期仕入:30,期末在庫:4,販管費:52,営業外損益:-1,cf:{営業CF:12,投資CF:-6,財務CF:-4}})},
+  it_contract:{name:'IT・ソフト受託（人月型）',a:tpl({現金預金:20,売掛金:26,棚卸資産:4,固定資産:20,借入金:12,買掛金:8,資本金:25,利益剰余金:25,売上高:75,期初在庫:4,当期仕入:8,期末在庫:4,販管費:56,営業外損益:-1,cf:{営業CF:10,投資CF:-3,財務CF:-3}})},
+  real_estate:{name:'不動産賃貸（重資産・借入大）',a:tpl({現金預金:8,売掛金:4,棚卸資産:2,固定資産:78,借入金:60,買掛金:4,資本金:20,利益剰余金:8,売上高:40,期初在庫:2,当期仕入:2,期末在庫:2,販管費:22,営業外損益:-6,cf:{営業CF:18,投資CF:-2,財務CF:-8}})},
+  brand_highmargin:{name:'高収益ブランド企業（高粗利）',a:tpl({現金預金:26,売掛金:18,棚卸資産:14,固定資産:38,借入金:6,買掛金:10,資本金:20,利益剰余金:60,売上高:100,期初在庫:14,当期仕入:36,期末在庫:14,販管費:30,営業外損益:2,cf:{営業CF:30,投資CF:-8,財務CF:-6}})},
+  overstock_wholesale:{name:'過剰在庫の卸売（運転資本重い）',a:tpl({現金預金:10,売掛金:30,棚卸資産:40,固定資産:20,借入金:55,買掛金:25,資本金:12,利益剰余金:8,売上高:110,期初在庫:40,当期仕入:70,期末在庫:40,販管費:33,営業外損益:-3,cf:{営業CF:2,投資CF:-1,財務CF:-2}})},
+  insolvent:{name:'債務超過（実質破綻状態）',a:tpl({現金預金:12,売掛金:12,棚卸資産:16,固定資産:50,借入金:85,買掛金:25,資本金:10,利益剰余金:-30,売上高:60,期初在庫:16,当期仕入:40,期末在庫:16,販管費:22,営業外損益:-10,cf:{営業CF:-2,投資CF:0,財務CF:0}})}
+});
+// プルダウン表示順（成長段階・業種・財務状態でグループ化）
+const TEMPLATE_GROUPS=[
+  ['創業・成長期',['startup_seed','saas_growth','venture_growth']],
+  ['成熟・安定（業種別）',['seizo_mature','retail','services','restaurant','trading','heavy_asset','it_contract','real_estate']],
+  ['優良・高収益',['cash_rich','brand_highmargin']],
+  ['後退・再建',['declining','overstock_wholesale','turnaround','insolvent']],
+  ['拡張',['real_data']]
+];
+
+/* ---------- 企業活動：短期(四半期後)/長期(1年後)で時間差 ---------- */
+// 短期=Q1末: 投資・仕入が先行、支払は買掛で未了、売上はまだ立たず売掛。
+// 長期=1年後: 売上フル・回収完了・支払完了の定常状態。
+const ACT={
+  sell_existing:{name:'既存製品販売',
+    delta(act,term){
+      const e=(act.eff+100)/200; const q=act.amt; const cr=0.64-0.16*e;
+      if(term==='short'){ // 仕入れて在庫を積み、買掛で支払い未了、売上はまだ僅かで売掛
+        return {当期仕入:q*cr*0.6, 棚卸資産:q*cr*0.45, 買掛金:q*cr*0.5,
+                売上高:q*0.25, 売掛金:q*0.25, 販管費:q*0.10*0.35};
+      }
+      return {売上高:q, 当期仕入:q*cr, 棚卸資産:q*cr*0.15, 売掛金:q*0.15, 買掛金:q*cr*0.15, 販管費:q*0.10};
+    },
+    log(act,sc){ const s=sc.short,l=sc.long;
+      return `売上規模を拡大。<b>短期(四半期後)</b>は先に仕入れて<b>棚卸資産</b>と<b>買掛金</b>が膨らみ、売上はまだ僅かで<b>売掛金</b>も未回収→運転資本が重く現金が細る。<b>長期(1年後)</b>は売上フル計上・回収と支払が進み、利益が<b>利益剰余金</b>へ。長期の純利益寄与 約${(l.当期純利益-sc.base当期純利益).toFixed(1)}。`; }
+  },
+  capex:{name:'設備投資',
+    delta(act,term){
+      const e=(act.eff+100)/200; const inv=act.amt;
+      if(term==='short'){ // Q1に投資実行。売上ゼロ、減価償却・金利で赤字方向。一部は買掛(未払)
+        return {固定資産:inv, 借入金:inv*0.5, 買掛金:inv*0.2, 販管費:inv*0.05, 営業外損益:-inv*0.02};
+      }
+      const rev=inv*(0.3+0.6*e);
+      return {固定資産:inv*0.85, 借入金:inv*0.3, 売上高:rev, 当期仕入:rev*0.5, 棚卸資産:rev*0.1,
+              販管費:rev*0.1+inv*0.06, 営業外損益:-inv*0.01};
+    },
+    log(act,sc){ const s=sc.short,l=sc.long;
+      return `<b>固定資産</b>が増加（借入＋一部買掛で手当て）。<b>短期</b>は稼働前で売上ゼロ、減価償却と金利で利益・現金を圧迫（純利益 ${s.当期純利益.toFixed(1)}）。<b>長期</b>は稼働して売上・利益に貢献（純利益 ${l.当期純利益.toFixed(1)}、効果はスライダー次第）。`; }
+  },
+  equity_raise:{name:'増資',
+    delta(act,term){ const raise=act.amt; return {資本金:raise}; /* 現金はプラグで自動増、財務CFへ反映 */ },
+    log(act,sc){ return `<b>資本金</b>と<b>現金預金</b>が増加（財務CFプラス）。損益に直接影響せず自己資本比率が改善、投資余力が高まる。短期・長期とも同様。`; }
+  },
+  new_product:{name:'新規製品開発',
+    delta(act,term){
+      const e=(act.eff+100)/200; const rd=act.amt;
+      if(term==='short'){ // R&D費用が先行、売上ゼロ
+        return {販管費:rd, 固定資産:rd*0.3, 借入金:rd*0.2};
+      }
+      const rev=rd*(0.2+1.4*e); // 成否で大きく振れる
+      return {売上高:rev, 当期仕入:rev*0.4, 棚卸資産:rev*0.1, 売掛金:rev*0.2,
+              販管費:rev*0.15+rd*0.3, 固定資産:rd*0.2};
+    },
+    log(act,sc){ const l=sc.long;
+      return `<b>短期</b>は開発費(<b>販管費</b>)が先行し売上ゼロ→赤字。<b>長期</b>は上市して売上寄与するが、成否(効果スライダー)で結果が大きく振れる（長期純利益 ${l.当期純利益.toFixed(1)}）。`; }
+  },
+  hiring:{name:'採用拡大',
+    delta(act,term){
+      const e=(act.eff+100)/200; const cost=act.amt;
+      if(term==='short'){ return {販管費:cost}; } // 人件費先行、立上げ前
+      const rev=cost*(0.6+1.2*e);
+      return {売上高:rev, 当期仕入:rev*0.35, 売掛金:rev*0.18, 販管費:cost+rev*0.1};
+    },
+    log(act,sc){ const l=sc.long;
+      return `<b>短期</b>は人件費(<b>販管費</b>)が先行、稼働前で利益減。<b>長期</b>は戦力化して売上に貢献（長期純利益 ${l.当期純利益.toFixed(1)}）。`; }
+  }
+};
+Object.assign(ACT,{
+  contract:{name:'請負受託',
+    delta(act,term){ const e=(act.eff+100)/200; const q=act.amt; const cr=0.55-0.15*e;
+      if(term==='short'){ return {当期仕入:q*cr*0.7,棚卸資産:q*cr*0.5,買掛金:q*cr*0.5,売上高:q*0.2,売掛金:q*0.2,販管費:q*0.15*0.5}; }
+      return {売上高:q,当期仕入:q*cr,棚卸資産:q*cr*0.1,売掛金:q*0.28,買掛金:q*cr*0.12,販管費:q*0.15};
+    },
+    log(act,sc){ return `受託案件を獲得。<b>短期</b>は材料・外注の<b>仕入</b>と<b>仕掛(棚卸)</b>が先行し買掛も増加、検収前で売上・回収は僅か。<b>長期</b>は検収・請求が進むが受託は回収が遅く<b>売掛金</b>が残りやすい（長期純利益 ${sc.long.当期純利益.toFixed(1)}）。`; }
+  },
+  price_up:{name:'値上げ・単価改善',
+    delta(act,term){ const e=(act.eff+100)/200; const net=act.amt*(0.3+0.7*e); // 効果低いと客離れで相殺
+      if(term==='short'){ return {売上高:net*0.5, 売掛金:net*0.2}; }
+      return {売上高:net, 売掛金:net*0.15};
+    },
+    log(act,sc){ return `単価を引き上げ。数量ほぼ一定で<b>売上高</b>と利益がそのまま改善（原価は増えない）。ただし効果スライダーが低いと客離れで上げ幅が相殺。<b>短期</b>は浸透が部分的、<b>長期</b>にフル寄与（長期純利益寄与 約${(sc.long.当期純利益-sc.base当期純利益).toFixed(1)}）。`; }
+  },
+  it_invest:{name:'IT導入',
+    delta(act,term){ const e=(act.eff+100)/200; const inv=act.amt;
+      if(term==='short'){ return {固定資産:inv*0.6, 借入金:inv*0.3, 販管費:inv*0.35}; }
+      const save=inv*(0.25+0.6*e);
+      return {固定資産:inv*0.45, 借入金:inv*0.15, 販管費:-save};
+    },
+    log(act,sc){ return `<b>短期</b>は導入費・初期投資(<b>固定資産</b>/<b>販管費</b>)が先行しコスト増。<b>長期</b>は業務効率化で<b>販管費が減少</b>し利益改善（効果スライダー次第、長期純利益 ${sc.long.当期純利益.toFixed(1)}）。`; }
+  },
+  borrow:{name:'借入調達',
+    delta(act,term){ const amt=act.amt; return {借入金:amt, 営業外損益:-amt*0.03}; },
+    log(act,sc){ return `<b>借入金</b>で<b>現金預金</b>を確保（財務CFプラス）。損益は支払利息(<b>営業外損益</b>)が少し悪化。手元資金は増えるが負債・返済負担も増える。短期・長期とも同様。`; }
+  },
+  inventory_cut:{name:'在庫圧縮',
+    delta(act,term){ const e=(act.eff+100)/200; const cut=act.amt; const loss=cut*(1-e)*0.3;
+      if(term==='short'){ return {棚卸資産:-cut*0.5, 販管費:loss*0.5}; }
+      return {棚卸資産:-cut, 販管費:loss};
+    },
+    log(act,sc){ return `<b>棚卸資産</b>を圧縮して現金化（運転資本を軽くする）。<b>短期</b>は一部を処分、<b>長期</b>で解消。効果が低いと処分損(<b>販管費</b>)が発生。手元<b>現金</b>が改善。`; }
+  }
+});
+// 活動プルダウン表示順（テーマ別グループ化）
+const ACT_GROUPS=[
+  ['売上・収益',['sell_existing','new_product','contract','price_up']],
+  ['投資・拡大',['capex','it_invest','hiring']],
+  ['財務',['equity_raise','borrow']],
+  ['効率化・運転資本',['inventory_cut']]
+];
+
+/* ---------- 状態 ---------- */
+let state={templateId:'seizo_mature',standard:'JGAAP',base:null,activities:[],selectedActId:null};
+let seq=1;
+function loadTemplate(id){ state.templateId=id; state.base=JSON.parse(JSON.stringify(TEMPLATES[id].a)); reBalanceBase(); }
+function reBalanceBase(){ const b=state.base; b.現金預金=(b.借入金+b.買掛金+b.資本金+b.利益剰余金)-(b.売掛金+b.棚卸資産+b.固定資産); }
+function baseNI(b){ const cogs=b.期初在庫+b.当期仕入-b.期末在庫; return (b.売上高-cogs)-b.販管費+b.営業外損益; }
+
+/* ---------- シナリオ計算(三表連動) ---------- */
+function scenario(term){
+  const b=state.base; const a=JSON.parse(JSON.stringify(b));
+  const cf={営業CF:b.cf.営業CF,投資CF:b.cf.投資CF,財務CF:b.cf.財務CF};
+  if(term!=='current'){
+    for(const act of state.activities){ if(!act.enabled) continue;
+      const d=ACT[act.type].delta(act,term);
+      for(const k in d){ if(k in cf) cf[k]+=d[k]; else a[k]=(a[k]||0)+d[k]; }
+    }
+  }
+  a.売上原価=a.期初在庫+a.当期仕入-a.期末在庫;
+  a.売上総利益=a.売上高-a.売上原価;
+  a.営業利益=a.売上総利益-a.販管費;
+  a.当期純利益=a.営業利益+a.営業外損益;
+  a.利益剰余金=b.利益剰余金+(a.当期純利益-baseNI(b));
+  a.現金預金=(a.借入金+a.買掛金+a.資本金+a.利益剰余金)-(a.売掛金+a.棚卸資産+a.固定資産);
+  a.流動資産=a.現金預金+a.売掛金+a.棚卸資産; a.資産=a.流動資産+a.固定資産;
+  a.負債=a.借入金+a.買掛金; a.資本=a.資本金+a.利益剰余金;
+  const netTarget=(a.現金預金-b.現金預金)+(b.cf.営業CF+b.cf.投資CF+b.cf.財務CF);
+  const sumCf=cf.営業CF+cf.投資CF+cf.財務CF; cf.営業CF+=(netTarget-sumCf);
+  a.営業CF=cf.営業CF; a.投資CF=cf.投資CF; a.財務CF=cf.財務CF;
+  a.現金期末=a.現金預金; a.現金期首=a.現金期末-(a.営業CF+a.投資CF+a.財務CF);
+  a.broke=a.現金預金<0;
+  return a;
+}
+function plLabels(){ return state.standard==='IFRS'
+  ? {op:'営業利益(IFRS)', non:'その他の収益・費用'} : {op:'営業利益', non:'営業外損益'}; }
+
+/* ============================================================
+   グラフ描画（1キャンバス=1シナリオ, 縦にBS/PL/CF）
+   ============================================================ */
+let SC={}, SCALE={}, DPR=window.devicePixelRatio||1;
+function computeAll(){
+  SC={current:scenario('current'),short:scenario('short'),long:scenario('long')};
+  const ks=['current','short','long'];
+  const posAssets=a=>Math.max(0,a.現金預金)+Math.max(0,a.売掛金)+Math.max(0,a.棚卸資産)+Math.max(0,a.固定資産);
+  const posLE=a=>Math.max(0,a.借入金)+Math.max(0,a.買掛金)+Math.max(0,a.資本金)+Math.max(0,a.利益剰余金);
+  SCALE.BS=Math.max(...ks.map(k=>Math.max(posAssets(SC[k]),posLE(SC[k]))),1);
+  SCALE.PL=Math.max(...ks.map(k=>Math.max(plLeft(SC[k]).total,plRight(SC[k]).total)),1);
+  SCALE.CF=Math.max(...ks.map(k=>{const a=SC[k];return Math.abs(a.現金期首)+Math.abs(a.現金期末)+Math.abs(a.営業CF)+Math.abs(a.投資CF)+Math.abs(a.財務CF);}),20);
+}
+function plLeft(a){ const it=[['当期純利益',Math.max(0,a.当期純利益)],['販管費',a.販管費],['当期仕入',a.当期仕入],['期初在庫',a.期初在庫]];
+  if(a.営業外損益<0) it.splice(1,0,['営業外費用',-a.営業外損益]);
+  return {items:it,total:it.reduce((s,i)=>s+Math.max(0,i[1]),0)}; }
+function plRight(a){ const it=[['期末在庫',a.期末在庫],['売上高',a.売上高]];
+  if(a.営業外損益>0) it.push(['営業外収益',a.営業外損益]);
+  if(a.当期純利益<0) it.push(['当期純損失',-a.当期純利益]);
+  return {items:it,total:it.reduce((s,i)=>s+Math.max(0,i[1]),0)}; }
+
+function drawGraph(canvas,key){
+  const wrap=canvas.parentElement; const w=wrap.clientWidth, h=wrap.clientHeight;
+  if(w<10||h<10) return;
+  const ctx=canvas.getContext('2d');
+  canvas.width=w*DPR; canvas.height=h*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+  const a=SC[key], base=SC.current, showDelta=(key!=='current');
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle=a.broke?'#fff0f5':'#fff'; ctx.fillRect(0,0,w,h);
+  let top=6;
+  if(a.broke){ ctx.fillStyle='#a02057'; ctx.font='bold 12px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top';
+    ctx.fillText('⚠ 資金ショート（現金 '+a.現金預金.toFixed(1)+'）', 8, 6); top=24; }
+  const rowH=(h-top)/3;
+  drawStmt('BS',ctx,0,top,w,rowH,a,base,showDelta);
+  drawStmt('PL',ctx,0,top+rowH,w,rowH,a,base,showDelta);
+  drawStmt('CF',ctx,0,top+rowH*2,w,rowH,a,base,showDelta);
+}
+function drawStmt(kind,ctx,x,y,w,h,a,base,showDelta){
+  ctx.strokeStyle='#eef0f2'; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
+  ctx.fillStyle='#94a0ae'; ctx.font='bold 10px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top';
+  ctx.fillText(kind,x+5,y+4);
+  if(kind==='BS') drawBS(ctx,x,y,w,h,a,base,showDelta);
+  if(kind==='PL') drawPL(ctx,x,y,w,h,a,base,showDelta);
+  if(kind==='CF') drawCF(ctx,x,y,w,h,a,base,showDelta);
+}
+function drawBS(ctx,x,y,w,h,a,base,showDelta){
+  const top=y+18, bot=y+h-16, scale=(bot-top)/(SCALE.BS*1.05);
+  const bw=Math.min(60,(w-60)/2-10), cx=x+w/2;
+  const assets=[['固定資産',a.固定資産,base.固定資産],['棚卸資産',a.棚卸資産,base.棚卸資産],['売掛金',a.売掛金,base.売掛金],['現金預金',a.現金預金,base.現金預金]];
+  const equity=[['借入金',a.借入金,base.借入金],['買掛金',a.買掛金,base.買掛金],['資本金',a.資本金,base.資本金],['利益剰余金',a.利益剰余金,base.利益剰余金]];
+  drawStack(ctx,cx-bw-14,bot,bw,scale,assets,showDelta,'資産');
+  drawStack(ctx,cx+14,bot,bw,scale,equity,showDelta,'負債・資本');
+}
+function drawPL(ctx,x,y,w,h,a,base,showDelta){
+  const top=y+18, bot=y+h-24, scale=(bot-top)/(SCALE.PL*1.05);
+  const bw=Math.min(60,(w-60)/2-10), cx=x+w/2;
+  const L=plLeft(a),R=plRight(a),Lb=plLeft(base),Rb=plRight(base);
+  const mb=arr=>{const m={};arr.forEach(i=>m[i[0]]=i[1]);return m;};
+  const bl=mb(Lb.items),br=mb(Rb.items);
+  drawStack(ctx,cx-bw-14,bot,bw,scale,L.items.map(i=>[i[0],i[1],bl[i[0]]||0]),showDelta,'費用');
+  drawStack(ctx,cx+14,bot,bw,scale,R.items.map(i=>[i[0],i[1],br[i[0]]||0]),showDelta,'収益');
+  ctx.fillStyle='#555'; ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+  const L2=plLabels();
+  ctx.fillText(`粗利 ${a.売上総利益.toFixed(0)} ／ ${L2.op} ${a.営業利益.toFixed(0)} ／ 純利益 ${a.当期純利益.toFixed(0)}`, x+w/2, y+h-3);
+}
+function drawCF(ctx,x,y,w,h,a,base,showDelta){
+  const top=y+18, bot=y+h-16, scale=(bot-top)/(SCALE.CF*1.15);
+  const steps=[['現金期首',a.現金期首,'#cfd8e3',true],['営業CF',a.営業CF,COL.営業CF,false],['投資CF',a.投資CF,COL.投資CF,false],['財務CF',a.財務CF,COL.財務CF,false],['現金期末',a.現金期末,a.現金期末<0?'#e05a86':'#cfd8e3',true]];
+  const n=steps.length, seg=(w-20)/n, bw=Math.min(38,seg-8);
+  let run=a.現金期首;
+  ctx.textAlign='center';
+  for(let i=0;i<n;i++){ const [nm,val,col,abs]=steps[i];
+    const cx=x+10+i*seg+(seg-bw)/2; let y0,y1;
+    if(abs){ y0=bot; y1=bot-Math.abs(val)*scale; } else { y0=bot-run*scale; y1=y0-val*scale; }
+    const ry0=Math.min(y0,y1), rh=Math.max(1,Math.abs(y1-y0));
+    ctx.fillStyle=(!abs&&val<0)?shade(col,0.7):col; ctx.fillRect(cx,ry0,bw,rh);
+    ctx.strokeStyle='#fff'; ctx.strokeRect(cx,ry0,bw,rh);
+    if(!abs) run+=val;
+    ctx.fillStyle='#333'; ctx.font='9px sans-serif'; ctx.textBaseline='top'; ctx.fillText(nm,cx+bw/2,bot+2);
+    ctx.fillStyle='#555'; ctx.textBaseline='bottom'; ctx.fillText((val>=0?'+':'')+val.toFixed(0),cx+bw/2,ry0-1);
+  }
+}
+function drawStack(ctx,cx,baseY,bw,scale,items,showDelta,group){
+  let yy=baseY; ctx.textAlign='left';
+  let neg=0, negName='';
+  for(const [name,val,bval] of items){
+    if(val<0){ neg+=(-val); negName=name; continue; } // 負(繰越欠損等)は後で控除表示
+    if(val<=0.05) continue;
+    const col=COL[name]||'#bbb', segH=val*scale;
+    if(showDelta&&bval!==undefined){
+      const baseH=Math.max(0,Math.min(val,bval))*scale;
+      ctx.fillStyle=col; ctx.fillRect(cx,yy-baseH,bw,baseH);
+      if(val>bval+0.01){ const dH=(val-bval)*scale; ctx.fillStyle=shade(col,0.6); ctx.fillRect(cx,yy-baseH-dH,bw,dH); }
+    } else { ctx.fillStyle=col; ctx.fillRect(cx,yy-segH,bw,segH); }
+    ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1; ctx.strokeRect(cx,yy-segH,bw,segH);
+    ctx.font='10px sans-serif'; const dark=isDark(col);
+    if(segH>=13){ ctx.fillStyle=dark?'#fff':'#333'; ctx.textBaseline='middle';
+      ctx.fillText(name,cx+3,yy-segH/2-5); ctx.fillStyle=dark?'rgba(255,255,255,.85)':'#555'; ctx.fillText(val.toFixed(0),cx+3,yy-segH/2+6);
+    } else if(segH>=5){ ctx.fillStyle='#666'; ctx.textBaseline='middle'; ctx.fillText(name+' '+val.toFixed(0),cx+bw+3,yy-segH/2); }
+    yy-=segH;
+  }
+  // 負のセグメント（累積赤字＝繰越欠損）を、正の積み上げ頂部から赤ハッチで控除
+  if(neg>0.05){
+    const dH=neg*scale, topY=yy; // topY=正の積み上げの頂部, topY+dH=純額のライン
+    ctx.save();
+    ctx.beginPath(); ctx.rect(cx,topY,bw,dH); ctx.clip();
+    ctx.fillStyle='rgba(192,57,43,0.14)'; ctx.fillRect(cx,topY,bw,dH);
+    ctx.strokeStyle='rgba(192,57,43,0.85)'; ctx.lineWidth=1; ctx.beginPath();
+    for(let hx=-dH; hx<bw; hx+=6){ ctx.moveTo(cx+hx,topY+dH); ctx.lineTo(cx+hx+dH,topY); }
+    ctx.stroke(); ctx.restore();
+    ctx.strokeStyle='#c0392b'; ctx.lineWidth=1.2; ctx.strokeRect(cx,topY,bw,dH);
+    // 純額ライン
+    ctx.strokeStyle='#c0392b'; ctx.setLineDash([3,2]); ctx.beginPath();
+    ctx.moveTo(cx-3,topY+dH); ctx.lineTo(cx+bw+3,topY+dH); ctx.stroke(); ctx.setLineDash([]);
+    if(dH>=9){ ctx.fillStyle='#c0392b'; ctx.font='9px sans-serif'; ctx.textBaseline='middle'; ctx.textAlign='left';
+      ctx.fillText('△'+negName+' '+neg.toFixed(0),cx+2,topY+dH/2); }
+  }
+  ctx.fillStyle='#7a8593'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText(group,cx+bw/2,baseY+2); ctx.textAlign='left';
+}
+
+/* ============================================================
+   数値セル / 活動リスト / ログ
+   ============================================================ */
+const CELL_FIELDS=[
+  {k:'資産',sub:1},{k:'流動資産',sub:1},{k:'現金預金'},{k:'売掛金'},{k:'棚卸資産'},{k:'固定資産'},
+  {k:'負債',sub:1},{k:'借入金'},{k:'買掛金'},{k:'資本',sub:1},{k:'資本金'},{k:'利益剰余金'},
+  {k:'売上高'},{k:'売上原価',sub:1,ro:1},{k:'売上総利益',sub:1,ro:1},{k:'販管費'},
+  {k:'営業利益',sub:1,ro:1},{k:'営業外損益'},{k:'当期純利益',sub:1,ro:1},
+  {k:'期初在庫'},{k:'当期仕入'},{k:'期末在庫'}
+];
+const EDITABLE=new Set(['売掛金','棚卸資産','固定資産','借入金','買掛金','資本金','利益剰余金','売上高','販管費','営業外損益','期初在庫','当期仕入','期末在庫']);
+function buildCells(){
+  const cur=SC.current, grid=document.getElementById('cellgrid'); grid.innerHTML='';
+  for(const f of CELL_FIELDS){
+    const d=document.createElement('div'); d.className='cell'+(f.sub?' sub':'');
+    const sw=document.createElement('span'); sw.className='sw'; sw.style.background=COL[f.k]||'transparent';
+    const nm=document.createElement('span'); nm.className='cname'; nm.textContent=f.k;
+    const inp=document.createElement('input'); inp.type='number'; inp.step='1'; inp.value=(cur[f.k]??0).toFixed(0);
+    if((cur[f.k]??0)<0) inp.classList.add('neg');
+    if(!EDITABLE.has(f.k)){ inp.readOnly=true; inp.style.background='#eef0f3'; inp.style.color='#888'; }
+    else inp.addEventListener('change',()=>{ state.base[f.k]=parseFloat(inp.value)||0; refresh(); });
+    d.append(sw,nm,inp); grid.appendChild(d);
+  }
+}
+function renderActList(){
+  const wrap=document.getElementById('actlist'); wrap.innerHTML='';
+  if(!state.activities.length){ wrap.innerHTML='<div class="hint">活動が未追加です。上で選び「＋追加」を押してください。</div>'; return; }
+  for(const act of state.activities){
+    const it=document.createElement('div'); it.className='actitem'+(state.selectedActId===act.id?' sel':'');
+    const r1=document.createElement('div'); r1.className='r1';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=act.enabled;
+    cb.addEventListener('change',()=>{act.enabled=cb.checked; refresh();});
+    const nm=document.createElement('span'); nm.className='nm'; nm.textContent=ACT[act.type].name;
+    const rm=document.createElement('span'); rm.className='rm'; rm.textContent='×';
+    rm.addEventListener('click',()=>{ state.activities=state.activities.filter(x=>x.id!==act.id); refresh(); });
+    r1.append(cb,nm,rm);
+    const s1=mkSlider('投資額',act.amt,0,50,v=>{act.amt=v; recalc();});
+    const s2=mkSlider('効果',act.eff,-100,100,v=>{act.eff=v; recalc();},true);
+    it.append(r1,s1.el,s2.el); wrap.appendChild(it);
+  }
+}
+function mkSlider(label,val,min,max,cb,signed){
+  const el=document.createElement('div'); el.className='sl';
+  const l=document.createElement('span'); l.textContent=label;
+  const r=document.createElement('input'); r.type='range'; r.min=min; r.max=max; r.value=val;
+  const b=document.createElement('b'); b.textContent=(signed&&val>=0?'+':'')+val;
+  r.addEventListener('input',()=>{ b.textContent=(signed&&r.value>=0?'+':'')+r.value; cb(+r.value); });
+  el.append(l,r,b); return {el};
+}
+function renderLog(){
+  const log=document.getElementById('log'); log.innerHTML='';
+  const on=state.activities.filter(a=>a.enabled);
+  const sc={base当期純利益:baseNI(state.base),short:SC.short,long:SC.long};
+  if(SC.short.broke||SC.long.broke){ const w=document.createElement('div'); w.className='lg warn';
+    w.innerHTML=`<b>⚠ 資金ショート検知</b>：${SC.short.broke?'短期':''}${SC.short.broke&&SC.long.broke?'・':''}${SC.long.broke?'長期':''}で現金がマイナス。投資額を抑えるか増資・借入で手当てが必要です。`;
+    log.appendChild(w); }
+  if(!on.length){ const h=document.createElement('div'); h.className='hint'; h.textContent='ONの活動はありません。活動を追加してチェックを入れると、ここに影響が説明されます。'; log.appendChild(h); return; }
+  for(const act of on){ const div=document.createElement('div'); div.className='lg';
+    div.innerHTML=`<b>${ACT[act.type].name}</b>（額${act.amt}/効果${act.eff>=0?'+':''}${act.eff}）：`+ACT[act.type].log(act,sc);
+    log.appendChild(div); }
+}
+
+/* ============================================================
+   更新・レイアウト
+   ============================================================ */
+function drawVisible(){ ['Current','Short','Long'].forEach(n=>{ const c=document.getElementById('cv'+n); if(c) drawGraph(c,n.toLowerCase()); }); }
+function refresh(){ computeAll(); buildCells(); renderActList(); renderLog(); updateBrokeUI(); drawVisible(); }
+// ドラッグ中の軽量再計算：活動リストDOMは作り直さない（スライダーのドラッグを維持）
+function recalc(){ computeAll(); buildCells(); renderLog(); updateBrokeUI(); drawVisible(); }
+function updateBrokeUI(){
+  const map={Current:'current',Short:'short',Long:'long'};
+  for(const n in map){ const blk=document.getElementById('blkGraph'+n); if(blk) blk.classList.toggle('broke', SC[map[n]].broke); }
+}
+
+const mq=window.matchMedia('(max-width: 820px)');
+let mobileTab='genzai';
+let numbersOpen=false;
+function place(id,parent){ document.getElementById(parent).appendChild(document.getElementById(id)); }
+function hideBlock(id){ document.getElementById('blocks').appendChild(document.getElementById(id)); }
+function applyLayout(){
+  const dNum=document.getElementById('d-numbers');
+  if(mq.matches){
+    document.body.classList.add('mobile');
+    place('blkTemplate','m-genzai');
+    if(numbersOpen) place('blkNumbers','m-genzai'); else hideBlock('blkNumbers');
+    place('blkGraphCurrent','m-genzai');
+    place('blkActivity','m-katsudo'); place('blkLog','m-katsudo');
+    place('blkGraphShort','m-short'); place('blkGraphLong','m-long'); place('blkSave','m-save');
+    dNum.classList.remove('open');
+  } else {
+    document.body.classList.remove('mobile');
+    place('blkTemplate','d-control'); place('blkActivity','d-control');
+    place('blkSave','d-save');
+    if(numbersOpen){ place('blkNumbers','d-numbers'); dNum.classList.add('open'); }
+    else { hideBlock('blkNumbers'); dNum.classList.remove('open'); }
+    place('blkGraphCurrent','d-graphs'); place('blkGraphShort','d-graphs'); place('blkGraphLong','d-graphs');
+    place('blkLog','d-log');
+  }
+  requestAnimationFrame(()=>{ computeAll(); drawVisible(); });
+}
+function setNumbersOpen(v){
+  numbersOpen=v;
+  document.getElementById('numToggle').textContent = v?'▤ 数値パネルを閉じる':'▤ 数値パネルを開く';
+  applyLayout();
+}
+document.querySelectorAll('#mtabbar button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    mobileTab=btn.dataset.tab;
+    document.querySelectorAll('#mtabbar button').forEach(b=>b.classList.toggle('active',b===btn));
+    document.querySelectorAll('.mpanel').forEach(p=>p.classList.toggle('active',p.id==='m-'+mobileTab));
+    requestAnimationFrame(drawVisible);
+  });
+});
+
+/* ---------- UI 配線 ---------- */
+const templateSel=document.getElementById('templateSel');
+for(const [g,ids] of TEMPLATE_GROUPS){ const og=document.createElement('optgroup'); og.label=g;
+  for(const id of ids){ const o=document.createElement('option'); o.value=id; o.textContent=TEMPLATES[id].name; og.appendChild(o); }
+  templateSel.appendChild(og); }
+templateSel.value=state.templateId;
+templateSel.addEventListener('change',()=>{ loadTemplate(templateSel.value);
+  if(TEMPLATES[templateSel.value].stub) alert('「現実の会計報告を参照」は拡張用スタブです。現在はサンプル値を表示しています（将来 EDINET/XBRL 等の取込に対応予定）。');
+  refresh(); });
+const activitySel=document.getElementById('activitySel');
+for(const [g,ids] of ACT_GROUPS){ const og=document.createElement('optgroup'); og.label=g;
+  for(const id of ids){ const o=document.createElement('option'); o.value=id; o.textContent=ACT[id].name; og.appendChild(o); }
+  activitySel.appendChild(og); }
+document.getElementById('addBtn').addEventListener('click',()=>{
+  const act={id:seq++,type:activitySel.value,amt:15,eff:30,enabled:true};
+  state.activities.push(act); state.selectedActId=act.id; refresh(); });
+
+document.getElementById('numToggle').addEventListener('click',()=>setNumbersOpen(!numbersOpen));
+document.getElementById('numClose').addEventListener('click',()=>setNumbersOpen(false));
+
+const stdToggle=document.getElementById('stdtoggle');
+stdToggle.addEventListener('click',()=>{ state.standard=state.standard==='IFRS'?'JGAAP':'IFRS';
+  stdToggle.classList.toggle('ifrs',state.standard==='IFRS');
+  document.getElementById('stdlabel').textContent=state.standard==='IFRS'?'IFRS':'日本基準'; refresh(); });
+
+/* ---------- 保存/読込 ---------- */
+document.getElementById('btnPng').addEventListener('click',()=>{ // 3列を1枚に合成
+  const cs=[document.getElementById('cvCurrent'),document.getElementById('cvShort'),document.getElementById('cvLong')];
+  const gap=8; let W=0,H=0; cs.forEach(c=>{W+=c.width+gap;H=Math.max(H,c.height);});
+  const out=document.createElement('canvas'); out.width=W; out.height=H; const o=out.getContext('2d');
+  o.fillStyle='#fff'; o.fillRect(0,0,W,H); let xx=0; cs.forEach(c=>{ o.drawImage(c,xx,0); xx+=c.width+gap; });
+  const a=document.createElement('a'); a.download='accounting_graph.png'; a.href=out.toDataURL('image/png'); a.click();
+});
+document.getElementById('btnCsv').addEventListener('click',()=>{
+  let rows=[['項目','現在値','短期予測','長期予測']];
+  CELL_FIELDS.forEach(f=>rows.push([f.k,(SC.current[f.k]??0).toFixed(1),(SC.short[f.k]??0).toFixed(1),(SC.long[f.k]??0).toFixed(1)]));
+  ['営業CF','投資CF','財務CF','現金期首','現金期末'].forEach(k=>rows.push([k,(SC.current[k]??0).toFixed(1),(SC.short[k]??0).toFixed(1),(SC.long[k]??0).toFixed(1)]));
+  dl(new Blob(['﻿'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}),'accounting_state.csv');
+});
+document.getElementById('btnJson').addEventListener('click',()=>dl(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'accounting_input.json'));
+document.getElementById('btnLoad').addEventListener('click',()=>document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader(); rd.onload=()=>{ try{ const s=JSON.parse(rd.result); state=Object.assign(state,s);
+      templateSel.value=state.templateId; stdToggle.classList.toggle('ifrs',state.standard==='IFRS');
+      document.getElementById('stdlabel').textContent=state.standard==='IFRS'?'IFRS':'日本基準'; refresh();
+    }catch(err){ alert('JSON読込失敗: '+err.message); } }; rd.readAsText(f); });
+function dl(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+
+/* ---------- 初期化 ---------- */
+window.addEventListener('resize',()=>{
+  if(mq.matches!==document.body.classList.contains('mobile')) applyLayout();
+  else requestAnimationFrame(drawVisible);
+});
+mq.addEventListener('change',applyLayout);
+loadTemplate(state.templateId);
+applyLayout();
+refresh();
+</script>
+</body>
+</html>
