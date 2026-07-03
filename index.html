@@ -423,10 +423,10 @@ function drawGraph(canvas,key){
   let top=6;
   if(a.broke){ ctx.fillStyle='#a02057'; ctx.font='bold 12px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top';
     ctx.fillText('⚠ 資金ショート（現金 '+a.現金預金.toFixed(1)+'）', 8, 6); top=24; }
-  const rowH=(h-top)/3;
-  drawStmt('BS',ctx,0,top,w,rowH,a,base,showDelta);
-  drawStmt('PL',ctx,0,top+rowH,w,rowH,a,base,showDelta);
-  drawStmt('CF',ctx,0,top+rowH*2,w,rowH,a,base,showDelta);
+  const unit=(h-top)/5, hBS=unit*2, hPL=unit*2, hCF=unit*1;
+  drawStmt('BS',ctx,0,top,w,hBS,a,base,showDelta);
+  drawStmt('PL',ctx,0,top+hBS,w,hPL,a,base,showDelta);
+  drawStmt('CF',ctx,0,top+hBS+hPL,w,hCF,a,base,showDelta);
 }
 function drawStmt(kind,ctx,x,y,w,h,a,base,showDelta){
   ctx.strokeStyle='#eef0f2'; ctx.strokeRect(x+.5,y+.5,w-1,h-1);
